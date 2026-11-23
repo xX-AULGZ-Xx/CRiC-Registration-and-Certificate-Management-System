@@ -42,39 +42,45 @@ export default function HomePage() {
   const searchContainerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    checkInstallStatus();
-    loadEvents();
-
+    let initialMode: 'register' | 'evaluation' = 'register';
     if (typeof window !== 'undefined') {
       const searchParams = new URLSearchParams(window.location.search);
       const modeParam = searchParams.get('mode');
-      if (modeParam === 'evaluation') {
-        setPortalMode('evaluation');
-        loadEvents('evaluation');
-      } else if (modeParam === 'register') {
-        setPortalMode('register');
-        loadEvents('register');
+      if (modeParam === 'evaluation' || modeParam === 'register') {
+        initialMode = modeParam;
       } else {
         const saved = localStorage.getItem('portal_mode');
         if (saved === 'evaluation' || saved === 'register') {
-          setPortalMode(saved);
-          loadEvents(saved);
-        } else {
-          loadEvents('register');
+          initialMode = saved;
         }
       }
-    } else {
-      loadEvents();
     }
+
+    setPortalMode(initialMode);
+    let lastSyncAt = Date.now();
+    loadEvents(initialMode);
 
     const handleModeChange = (e: any) => {
       if (e.detail && (e.detail === 'register' || e.detail === 'evaluation')) {
+        lastSyncAt = Date.now();
         setPortalMode(e.detail);
         loadEvents(e.detail, true);
       }
     };
+
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible' && Date.now() - lastSyncAt >= 30_000) {
+        lastSyncAt = Date.now();
+        loadEvents(initialMode, true);
+      }
+    };
+
     window.addEventListener('portal-mode-changed', handleModeChange);
-    return () => window.removeEventListener('portal-mode-changed', handleModeChange);
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => {
+      window.removeEventListener('portal-mode-changed', handleModeChange);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
   }, []);
 
   // Detect ?logout=1 and show toast notification

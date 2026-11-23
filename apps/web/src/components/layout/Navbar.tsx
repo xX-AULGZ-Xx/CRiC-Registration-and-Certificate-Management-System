@@ -116,6 +116,18 @@ export default function Navbar() {
         }
         if (res.data.org_name_th) setBrandNameTh(res.data.org_name_th);
         if (res.data.org_name_en) setBrandNameEn(res.data.org_name_en);
+        try {
+          sessionStorage.setItem(
+            'rcms_brand_cache',
+            JSON.stringify({
+              org_logo_url: res.data.org_logo_url || '',
+              org_name_th: res.data.org_name_th || '',
+              org_name_en: res.data.org_name_en || '',
+            })
+          );
+        } catch {
+          // ignore
+        }
       }
     } catch (err) {
       console.warn('Failed to load brand settings:', err);
@@ -123,6 +135,21 @@ export default function Navbar() {
   };
 
   useEffect(() => {
+    try {
+      const cachedBrand = sessionStorage.getItem('rcms_brand_cache');
+      if (cachedBrand) {
+        const parsed = JSON.parse(cachedBrand);
+        if (parsed.org_logo_url) {
+          setBrandLogo(parsed.org_logo_url);
+          updateFavicon(parsed.org_logo_url);
+        }
+        if (parsed.org_name_th) setBrandNameTh(parsed.org_name_th);
+        if (parsed.org_name_en) setBrandNameEn(parsed.org_name_en);
+      }
+    } catch {
+      // ignore
+    }
+
     const userStr = localStorage.getItem('user');
     if (userStr) {
       try {
@@ -149,22 +176,32 @@ export default function Navbar() {
       if (e.detail) {
         setCurrentUser(e.detail);
       } else {
-        const userStr = localStorage.getItem('user');
-        if (userStr) {
+        const latestUserStr = localStorage.getItem('user');
+        if (latestUserStr) {
           try {
-            setCurrentUser(JSON.parse(userStr));
+            setCurrentUser(JSON.parse(latestUserStr));
           } catch {
-            // ignore
+            setCurrentUser(null);
           }
+        } else {
+          setCurrentUser(null);
         }
       }
     };
 
+    const handleSessionExpired = () => {
+      setCurrentUser(null);
+    };
+
     window.addEventListener('user-updated', handleUserUpdate);
+    window.addEventListener('cric:session-updated', handleUserUpdate);
+    window.addEventListener('cric:session-expired', handleSessionExpired);
 
     return () => {
       window.removeEventListener('system-brand-updated', handleBrandUpdate);
       window.removeEventListener('user-updated', handleUserUpdate);
+      window.removeEventListener('cric:session-updated', handleUserUpdate);
+      window.removeEventListener('cric:session-expired', handleSessionExpired);
     };
   }, []);
 

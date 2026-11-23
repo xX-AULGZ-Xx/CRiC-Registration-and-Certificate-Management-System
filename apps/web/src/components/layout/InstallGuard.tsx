@@ -4,6 +4,8 @@ import React, { useEffect } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { fetchApi } from '@/lib/api';
 
+let installVerified = false;
+
 export default function InstallGuard({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
@@ -14,13 +16,35 @@ export default function InstallGuard({ children }: { children: React.ReactNode }
       return;
     }
 
+    if (installVerified) {
+      return;
+    }
+
+    try {
+      if (typeof window !== 'undefined' && sessionStorage.getItem('rcms_is_installed') === '1') {
+        installVerified = true;
+        return;
+      }
+    } catch {
+      // ignore sessionStorage error
+    }
+
     const checkStatus = async () => {
       try {
         const res = await fetchApi('/api/v1/install/status');
-        if (res.success && res.data && res.data.is_installed === false) {
-          router.replace('/install');
+        if (res.success && res.data) {
+          if (res.data.is_installed === false) {
+            router.replace('/install');
+          } else {
+            installVerified = true;
+            try {
+              sessionStorage.setItem('rcms_is_installed', '1');
+            } catch {
+              // ignore
+            }
+          }
         }
-      } catch (err) {
+      } catch {
         // Silently ignore network error
       }
     };

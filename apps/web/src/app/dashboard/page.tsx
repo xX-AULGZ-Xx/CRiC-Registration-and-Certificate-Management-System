@@ -21,6 +21,7 @@ import {
   Star,
   FileText,
   MapPin,
+  RefreshCw,
 } from 'lucide-react';
 import { fetchApi } from '@/lib/api';
 import { showToast, showErrorAlert, showConfirmDialog } from '@/lib/sweetalert';
@@ -28,6 +29,7 @@ import { showToast, showErrorAlert, showConfirmDialog } from '@/lib/sweetalert';
 export default function DashboardPage() {
   const [events, setEvents] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [creating, setCreating] = useState(false);
 
@@ -97,16 +99,51 @@ export default function DashboardPage() {
         setPortalMode(e.detail);
       }
     };
+    let lastSyncAt = Date.now();
+    loadEvents(false);
+
+    const handleUserRefresh = (e: any) => {
+      if (e?.detail) {
+        setCurrentUser(e.detail);
+      } else {
+        const latestStr = localStorage.getItem('user');
+        if (latestStr) {
+          try {
+            setCurrentUser(JSON.parse(latestStr));
+          } catch {}
+        }
+      }
+      lastSyncAt = Date.now();
+      loadEvents(true);
+    };
+
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible' && Date.now() - lastSyncAt >= 30_000) {
+        lastSyncAt = Date.now();
+        loadEvents(true);
+      }
+    };
+
     window.addEventListener('portal-mode-changed', handleModeChange);
+    window.addEventListener('cric:session-updated', handleUserRefresh);
+    window.addEventListener('user-updated', handleUserRefresh);
+    document.addEventListener('visibilitychange', handleVisibility);
 
-    loadEvents();
-
-    return () => window.removeEventListener('portal-mode-changed', handleModeChange);
+    return () => {
+      window.removeEventListener('portal-mode-changed', handleModeChange);
+      window.removeEventListener('cric:session-updated', handleUserRefresh);
+      window.removeEventListener('user-updated', handleUserRefresh);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
   }, []);
 
-  const loadEvents = async () => {
+  const loadEvents = async (silent = false) => {
     try {
-      setLoading(true);
+      if (silent) {
+        setRefreshing(true);
+      } else {
+        setLoading(true);
+      }
       const res = await fetchApi('/api/v1/events');
       if (res.success) {
         setEvents(res.data);
@@ -118,6 +155,7 @@ export default function DashboardPage() {
       console.error(err);
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
   };
 
@@ -402,6 +440,17 @@ export default function DashboardPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+          <button
+            type="button"
+            onClick={() => loadEvents(true)}
+            disabled={refreshing || loading}
+            className="inline-flex items-center justify-center gap-1.5 px-3 py-2 sm:px-3.5 sm:py-3 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs sm:text-sm shadow-xs transition active:scale-95 cursor-pointer shrink-0 disabled:opacity-50"
+            title="รีเฟรชข้อมูลล่าสุด"
+            aria-label="รีเฟรชข้อมูลล่าสุด"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 sm:w-4 sm:h-4 text-slate-600 ${refreshing ? 'animate-spin' : ''}`} />
+            <span className="hidden sm:inline">รีเฟรช</span>
+          </button>
           {currentUser?.role === 'ADMIN' && (
             <Link
               href="/dashboard/admin/settings"

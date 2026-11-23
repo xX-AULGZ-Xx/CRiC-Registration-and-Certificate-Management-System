@@ -1,10 +1,11 @@
 'use client';
 
 import React, { useEffect } from 'react';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 
 export default function SsoSessionGuard() {
   const pathname = usePathname();
+  const router = useRouter();
   const wasCentralActiveRef = React.useRef<boolean>(false);
 
   useEffect(() => {
@@ -87,10 +88,13 @@ export default function SsoSessionGuard() {
               if (data.success && data.data?.token) {
                 localStorage.setItem('token', data.data.token);
                 localStorage.setItem('user', JSON.stringify(data.data.user));
-                // Notify Navbar and other components in the app
+                // Notify Navbar and other components in the app smoothly
                 window.dispatchEvent(new CustomEvent('user-updated', { detail: data.data.user }));
+                window.dispatchEvent(new CustomEvent('cric:session-updated', { detail: data.data.user }));
                 if (pathname === '/login') {
-                  window.location.href = '/dashboard';
+                  router.replace('/dashboard');
+                } else {
+                  router.refresh();
                 }
               }
             })
@@ -102,23 +106,29 @@ export default function SsoSessionGuard() {
       }
     };
 
-    // Cross-tab broadcast channel for immediate synchronous SLO (Single Log Out)
+    // Cross-tab broadcast channel for immediate synchronous SLO/SSO
     let channel: BroadcastChannel | null = null;
     try {
       if ('BroadcastChannel' in window) {
         channel = new BroadcastChannel('cric_sso_channel');
         channel.onmessage = (event) => {
-          if (event.data && event.data.type === 'LOGOUT') {
+          const type = event.data?.type;
+          if (type === 'LOGOUT') {
             console.log('[SSO Guard] Received cross-tab LOGOUT broadcast');
             const isLocal = localStorage.getItem('auth_mode') === 'local';
             if (!isLocal) {
               localStorage.removeItem('token');
               localStorage.removeItem('user');
               localStorage.removeItem('auth_mode');
+              window.dispatchEvent(new CustomEvent('user-updated', { detail: null }));
               if (pathname !== '/login') {
                 window.dispatchEvent(new CustomEvent('cric:session-expired', { detail: { reason: 'central_logout' } }));
               }
             }
+          } else if (type === 'LOGIN' || type === 'SSO_LOGIN' || type === 'ROLE_CHANGE') {
+            syncCentralSessionState();
+            window.dispatchEvent(new CustomEvent('cric:session-updated'));
+            router.refresh();
           }
         };
       }
@@ -132,10 +142,15 @@ export default function SsoSessionGuard() {
           localStorage.removeItem('token');
           localStorage.removeItem('user');
           localStorage.removeItem('auth_mode');
+          window.dispatchEvent(new CustomEvent('user-updated', { detail: null }));
           if (pathname !== '/login') {
             window.dispatchEvent(new CustomEvent('cric:session-expired', { detail: { reason: 'central_logout' } }));
           }
         }
+      } else if (e.key === 'cric_sso_login_event') {
+        syncCentralSessionState();
+        window.dispatchEvent(new CustomEvent('cric:session-updated'));
+        router.refresh();
       }
     };
     window.addEventListener('storage', onStorage);
