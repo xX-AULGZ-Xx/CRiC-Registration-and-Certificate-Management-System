@@ -612,6 +612,11 @@ export default function HomePage() {
                             ลงทะเบียน & ประเมิน
                           </span>
                         )}
+                        {portalMode === 'evaluation' && regCfg.form_kind === 'SURVEY' && (
+                          <span className="px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-full text-[10px] sm:text-xs font-bold bg-teal-500/90 text-white">
+                            แบบสำรวจ
+                          </span>
+                        )}
                         <span
                           className={`px-2.5 sm:px-3 py-0.5 sm:py-1 rounded-full text-[11px] sm:text-xs font-bold ${
                             portalMode === 'evaluation'

@@ -59,7 +59,7 @@ export default function DashboardPage() {
   const [surveyTargetResponses, setSurveyTargetResponses] = useState('50');
   const [surveyStartDate, setSurveyStartDate] = useState('');
   const [surveyEndDate, setSurveyEndDate] = useState('');
-  const [surveyTemplate, setSurveyTemplate] = useState<'standard' | 'blank'>('standard');
+  const [surveyTemplate, setSurveyTemplate] = useState<'standard' | 'survey' | 'blank'>('standard');
 
   const [currentUser, setCurrentUser] = useState<any>(null);
 
@@ -234,6 +234,7 @@ export default function DashboardPage() {
             has_registration: false,
             is_evaluation_only: true,
             has_evaluation: true,
+            form_kind: surveyTemplate === 'survey' ? 'SURVEY' : 'EVALUATION',
           },
           certificate_config: {
             require_check_in: false,
@@ -319,6 +320,40 @@ export default function DashboardPage() {
           },
         ];
 
+        const surveyStarterSections = [
+          {
+            title: 'ตอนที่ 1: รายการสำรวจข้อมูล',
+            description: 'กรุณากรอกข้อมูลในแต่ละข้อย่อยให้ครบถ้วน (หากไม่มีข้อมูลให้ใส่ -)',
+            order_index: 1,
+            questions: [
+              {
+                question_text: 'รายการสำรวจข้อมูล (กรอกคำตอบในข้อย่อย หากไม่มีให้ใส่ -)',
+                question_type: 'TEXT',
+                options: {
+                  mode: 'SUB_ITEMS',
+                  items: ['รายละเอียดข้อย่อยที่ 1', 'รายละเอียดข้อย่อยที่ 2'],
+                },
+                order_index: 1,
+                is_required: true,
+              },
+              {
+                question_text: 'สถานะของผู้ตอบแบบสำรวจ',
+                question_type: 'RADIO',
+                options: ['นักเรียน / นักศึกษา', 'ครู / อาจารย์', 'บุคลากรทางการศึกษา', 'บุคคลทั่วไป'],
+                order_index: 2,
+                is_required: true,
+              },
+            ],
+          },
+        ];
+
+        const sectionsToCreate =
+          surveyTemplate === 'standard'
+            ? standardSections
+            : surveyTemplate === 'survey'
+            ? surveyStarterSections
+            : [];
+
         try {
           await fetchApi(`/api/v1/evaluation/events/${createdEventId}/form`, {
             method: 'POST',
@@ -329,8 +364,9 @@ export default function DashboardPage() {
               is_active: true,
               theme_config: {
                 issue_certificate: false,
+                form_kind: surveyTemplate === 'survey' ? 'SURVEY' : 'EVALUATION',
               },
-              sections: surveyTemplate === 'standard' ? standardSections : [],
+              sections: sectionsToCreate,
             }),
           });
         } catch {
@@ -616,6 +652,11 @@ export default function DashboardPage() {
                           ? 'เปิดรับลงทะเบียน'
                           : 'ปิดรับสมัคร'}
                       </span>
+                      {portalMode === 'evaluation' && regCfg.form_kind === 'SURVEY' && (
+                        <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-teal-50 text-teal-700 border border-teal-200">
+                          แบบสำรวจ
+                        </span>
+                      )}
                       {hasBoth && (
                         <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
                           มีทั้งลงทะเบียนและประเมิน
@@ -826,8 +867,8 @@ export default function DashboardPage() {
 
                 {/* Question Template Choice */}
                 <div className="space-y-2 pt-1">
-                  <label className="text-xs font-bold text-slate-700">เลือกชุดคำถามเริ่มต้น</label>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <label className="text-xs font-bold text-slate-700">เลือกรูปแบบฟอร์มและชุดคำถามเริ่มต้น</label>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                     <label
                       className={`flex items-start gap-3 p-3.5 rounded-2xl border cursor-pointer transition ${
                         surveyTemplate === 'standard'
@@ -844,9 +885,32 @@ export default function DashboardPage() {
                         className="mt-0.5 text-blue-600 focus:ring-blue-500"
                       />
                       <div className="text-xs">
-                        <div className="font-bold text-slate-900">ชุดมาตรฐาน 3 ตอน</div>
+                        <div className="font-bold text-slate-900">แบบประเมิน 3 ตอน</div>
                         <div className="text-slate-500 text-[11px] mt-0.5">
-                          ข้อมูลทั่วไป, ความพึงพอใจ 5 ด้าน, ข้อเสนอแนะ
+                          ข้อมูลทั่วไป, ความพึงพอใจ 5 ระดับ, ข้อเสนอแนะ
+                        </div>
+                      </div>
+                    </label>
+
+                    <label
+                      className={`flex items-start gap-3 p-3.5 rounded-2xl border cursor-pointer transition ${
+                        surveyTemplate === 'survey'
+                          ? 'border-teal-600 bg-teal-50/50 ring-2 ring-teal-500/20'
+                          : 'border-slate-200 hover:bg-slate-50'
+                      }`}
+                    >
+                      <input
+                        type="radio"
+                        name="template"
+                        value="survey"
+                        checked={surveyTemplate === 'survey'}
+                        onChange={() => setSurveyTemplate('survey')}
+                        className="mt-0.5 text-teal-600 focus:ring-teal-500"
+                      />
+                      <div className="text-xs">
+                        <div className="font-bold text-slate-900">แบบสำรวจข้อมูล</div>
+                        <div className="text-slate-500 text-[11px] mt-0.5">
+                          1 ข้อใหญ่มีข้อย่อยให้ตอบ (ไม่มีใส่ -) และตัวเลือก
                         </div>
                       </div>
                     </label>

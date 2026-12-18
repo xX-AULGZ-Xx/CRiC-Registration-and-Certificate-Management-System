@@ -1859,25 +1859,31 @@ export default function EventManagePage() {
                   </div>
                 </div>
 
-                <div className="bg-white rounded-3xl border border-slate-200 p-6 shadow-sm">
-                  <div className="text-xs font-bold text-slate-500">ค่าเฉลี่ยความพึงพอใจโดยรวม (x̄)</div>
-                  <div className="text-2xl font-black text-blue-700 mt-1">
-                    {evalSummary.overall?.mean || 0} / 5.00
-                  </div>
-                  <div className="text-[11px] text-slate-400 mt-0.5">
-                    S.D. = {evalSummary.overall?.sd || 0}
-                  </div>
-                </div>
+                {evalSummary.sections?.some((sec: any) =>
+                  sec.questions?.some((q: any) => q.question_type === 'RATING_5')
+                ) && (
+                  <>
+                    <div className="bg-white rounded-3xl border border-slate-200 p-6 shadow-sm">
+                      <div className="text-xs font-bold text-slate-500">ค่าเฉลี่ยความพึงพอใจโดยรวม (x̄)</div>
+                      <div className="text-2xl font-black text-blue-700 mt-1">
+                        {evalSummary.overall?.mean || 0} / 5.00
+                      </div>
+                      <div className="text-[11px] text-slate-400 mt-0.5">
+                        S.D. = {evalSummary.overall?.sd || 0}
+                      </div>
+                    </div>
 
-                <div className="bg-white rounded-3xl border border-slate-200 p-6 shadow-sm">
-                  <div className="text-xs font-bold text-slate-500">ระดับผลการประเมิน</div>
-                  <div className="text-xl font-black text-emerald-600 mt-1">
-                    {evalSummary.overall?.level || '-'}
-                  </div>
-                  <div className="text-[11px] text-slate-400 mt-0.5">
-                    แปลผลตามเกณฑ์คะแนนเฉลี่ย Likert Scale
-                  </div>
-                </div>
+                    <div className="bg-white rounded-3xl border border-slate-200 p-6 shadow-sm">
+                      <div className="text-xs font-bold text-slate-500">ระดับผลการประเมิน</div>
+                      <div className="text-xl font-black text-emerald-600 mt-1">
+                        {evalSummary.overall?.level || '-'}
+                      </div>
+                      <div className="text-[11px] text-slate-400 mt-0.5">
+                        แปลผลตามเกณฑ์คะแนนเฉลี่ย Likert Scale
+                      </div>
+                    </div>
+                  </>
+                )}
               </div>
 
               {/* Question Breakdown by Section */}

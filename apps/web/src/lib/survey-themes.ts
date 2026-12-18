@@ -10,6 +10,7 @@ export interface SurveyThemeConfig {
   start_date?: string;
   end_date?: string;
   issue_certificate?: boolean;
+  form_kind?: 'EVALUATION' | 'SURVEY';
 }
 
 export interface ColorOption {
