@@ -2,7 +2,7 @@
 
 # Stage 1: Base & Dependencies
 FROM node:20-alpine AS base
-RUN corepack enable && corepack prepare pnpm@latest --activate
+RUN corepack enable && corepack prepare pnpm@9.15.4 --activate
 WORKDIR /app
 
 # Stage 2: Dependencies
@@ -14,8 +14,9 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY apps/api/package.json ./apps/api/
 COPY apps/api/prisma ./apps/api/prisma/
 
-# Install dependencies including devDependencies for build
-RUN pnpm install --frozen-lockfile
+# Install dependencies using BuildKit cache mount
+RUN --mount=type=cache,id=pnpm,target=/root/.local/share/pnpm/store \
+    pnpm install --frozen-lockfile --filter api...
 
 # Generate Prisma Client
 RUN pnpm --filter api prisma:generate
@@ -54,7 +55,7 @@ COPY apps/api/docker-entrypoint.sh ./apps/api/docker-entrypoint.sh
 # Ensure clean LF line endings and execution permissions
 RUN sed -i 's/\r$//' /app/apps/api/docker-entrypoint.sh && \
     chmod +x /app/apps/api/docker-entrypoint.sh && \
-    mkdir -p /app/storage/certificates /app/storage/signatures /app/storage/logos
+    mkdir -p /app/storage/certificates /app/storage/signatures /app/storage/logos /app/storage/banners
 
 EXPOSE 5060
 

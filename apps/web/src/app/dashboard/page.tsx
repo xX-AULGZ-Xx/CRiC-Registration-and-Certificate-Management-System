@@ -331,7 +331,10 @@ export default function DashboardPage() {
                 question_type: 'TEXT',
                 options: {
                   mode: 'SUB_ITEMS',
-                  items: ['รายละเอียดข้อย่อยที่ 1', 'รายละเอียดข้อย่อยที่ 2'],
+                  items: [
+                    { label: 'รายละเอียดข้อย่อยที่ 1', type: 'TEXT', options: [] },
+                    { label: 'รายละเอียดข้อย่อยที่ 2', type: 'TEXT', options: [] },
+                  ],
                 },
                 order_index: 1,
                 is_required: true,

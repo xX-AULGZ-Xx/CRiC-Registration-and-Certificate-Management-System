@@ -33,8 +33,8 @@ function SurveyContent() {
   const [phone, setPhone] = useState('');
   const [citizenId, setCitizenId] = useState('');
 
-  // Answers map: { [questionId: string]: { score?: number, text_value?: string, checkbox_values?: string[], sub_items?: Record<number, string> } }
-  const [answers, setAnswers] = useState<Record<string, { score?: number; text_value?: string; checkbox_values?: string[]; sub_items?: Record<number, string> }>>({});
+  // Answers map: { [questionId: string]: { score?: number, text_value?: string, checkbox_values?: string[], sub_items?: Record<number, string | string[]> } }
+  const [answers, setAnswers] = useState<Record<string, { score?: number; text_value?: string; checkbox_values?: string[]; sub_items?: Record<number, string | string[]> }>>({});
 
   // Result state
   const [submitResult, setSubmitResult] = useState<any>(null);
@@ -109,10 +109,21 @@ function SurveyContent() {
             q.options.mode === 'SUB_ITEMS';
 
           if (isSubItems) {
-            const items: string[] = Array.isArray(q.options.items) ? q.options.items : [];
+            const rawItems: any[] = Array.isArray(q.options.items) ? q.options.items : [];
             const subMap = ans?.sub_items || {};
-            const formatted = items
-              .map((label, idx) => `${idx + 1}. ${label}: ${(subMap[idx] || '').trim() || '-'}`)
+            const formatted = rawItems
+              .map((rawItem, idx) => {
+                const itemLabel = typeof rawItem === 'string' ? rawItem : rawItem?.label || `ข้อย่อย ${idx + 1}`;
+                const itemType = typeof rawItem === 'string' ? 'TEXT' : rawItem?.type || 'TEXT';
+                const rawVal = subMap[idx];
+                let displayVal = '-';
+                if (Array.isArray(rawVal)) {
+                  displayVal = rawVal.length > 0 ? rawVal.join(', ') : '-';
+                } else if (typeof rawVal === 'string' && rawVal.trim()) {
+                  displayVal = itemType === 'RATING_5' && rawVal !== '-' ? `${rawVal} / 5` : rawVal.trim();
+                }
+                return `${idx + 1}. ${itemLabel}: ${displayVal}`;
+              })
               .join('\n');
             answersList.push({
               question_id: q.id,
@@ -572,15 +583,39 @@ function SurveyContent() {
                           (q.options && !Array.isArray(q.options) && q.options.mode === 'SUB_ITEMS' ? (
                             <div className="pt-1 space-y-3">
                               <p className="text-[11px] text-slate-500">
-                                กรุณากรอกคำตอบในแต่ละข้อย่อย หากไม่มีข้อมูลให้ใส่ &quot;-&quot;
+                                กรุณาตอบคำถามในแต่ละข้อย่อย หากไม่มีข้อมูลให้กดปุ่ม &quot;ไม่มี (-)&quot; หรือเว้นว่างไว้
                               </p>
                               <div className="space-y-2.5">
-                                {((q.options.items as string[]) || []).map((subLabel: string, subIdx: number) => {
-                                  const subVal = currentAnswer?.sub_items?.[subIdx] ?? '';
+                                {((q.options.items as any[]) || []).map((rawItem: any, subIdx: number) => {
+                                  const subLabel =
+                                    typeof rawItem === 'string'
+                                      ? rawItem
+                                      : rawItem?.label || `ข้อย่อย ${subIdx + 1}`;
+                                  const subType =
+                                    typeof rawItem === 'string' ? 'TEXT' : rawItem?.type || 'TEXT';
+                                  const subOptions: string[] =
+                                    typeof rawItem !== 'string' && Array.isArray(rawItem?.options)
+                                      ? rawItem.options
+                                      : [];
+                                  const subVal = currentAnswer?.sub_items?.[subIdx];
+
+                                  const setSubVal = (nextVal: string | string[]) => {
+                                    setAnswers((prev) => ({
+                                      ...prev,
+                                      [q.id]: {
+                                        ...prev[q.id],
+                                        sub_items: {
+                                          ...(prev[q.id]?.sub_items || {}),
+                                          [subIdx]: nextVal,
+                                        },
+                                      },
+                                    }));
+                                  };
+
                                   return (
                                     <div
                                       key={subIdx}
-                                      className="p-3 rounded-2xl bg-slate-50/80 border border-slate-200/80 space-y-1.5"
+                                      className="p-3.5 rounded-2xl bg-slate-50/80 border border-slate-200/80 space-y-2"
                                     >
                                       <div className="flex items-center justify-between gap-2">
                                         <label className="text-xs font-bold text-slate-700">
@@ -588,42 +623,131 @@ function SurveyContent() {
                                         </label>
                                         <button
                                           type="button"
-                                          onClick={() =>
-                                            setAnswers((prev) => ({
-                                              ...prev,
-                                              [q.id]: {
-                                                ...prev[q.id],
-                                                sub_items: {
-                                                  ...(prev[q.id]?.sub_items || {}),
-                                                  [subIdx]: '-',
-                                                },
-                                              },
-                                            }))
-                                          }
-                                          className="px-2 py-0.5 rounded-lg bg-slate-200/80 hover:bg-slate-300 text-slate-700 text-[10px] font-bold transition cursor-pointer shrink-0"
+                                          onClick={() => setSubVal('-')}
+                                          className={`px-2.5 py-0.5 rounded-lg text-[10px] font-bold transition cursor-pointer shrink-0 ${
+                                            subVal === '-'
+                                              ? 'bg-slate-800 text-white'
+                                              : 'bg-slate-200/80 hover:bg-slate-300 text-slate-700'
+                                          }`}
                                         >
                                           ไม่มี (-)
                                         </button>
                                       </div>
-                                      <input
-                                        type="text"
-                                        value={subVal}
-                                        onChange={(e) => {
-                                          const val = e.target.value;
-                                          setAnswers((prev) => ({
-                                            ...prev,
-                                            [q.id]: {
-                                              ...prev[q.id],
-                                              sub_items: {
-                                                ...(prev[q.id]?.sub_items || {}),
-                                                [subIdx]: val,
-                                              },
-                                            },
-                                          }));
-                                        }}
-                                        placeholder="ระบุคำตอบ (หากไม่มีให้ใส่ -)"
-                                        className={`w-full px-3.5 py-2 rounded-xl border border-slate-200 bg-white text-sm focus:ring-2 ${themeColor.ringClass} focus:outline-none transition`}
-                                      />
+
+                                      {subType === 'TEXT' && (
+                                        <input
+                                          type="text"
+                                          value={typeof subVal === 'string' ? subVal : ''}
+                                          onChange={(e) => setSubVal(e.target.value)}
+                                          placeholder="ระบุคำตอบ (หากไม่มีให้ใส่ -)"
+                                          className={`w-full px-3.5 py-2 rounded-xl border border-slate-200 bg-white text-sm focus:ring-2 ${themeColor.ringClass} focus:outline-none transition`}
+                                        />
+                                      )}
+
+                                      {subType === 'TEXTAREA' && (
+                                        <textarea
+                                          rows={2}
+                                          value={typeof subVal === 'string' ? subVal : ''}
+                                          onChange={(e) => setSubVal(e.target.value)}
+                                          placeholder="ระบุรายละเอียดเพิ่มเติม (หากไม่มีให้ใส่ -)"
+                                          className={`w-full px-3.5 py-2 rounded-xl border border-slate-200 bg-white text-sm focus:ring-2 ${themeColor.ringClass} focus:outline-none transition`}
+                                        />
+                                      )}
+
+                                      {subType === 'SELECT' && (
+                                        <select
+                                          value={typeof subVal === 'string' ? subVal : ''}
+                                          onChange={(e) => setSubVal(e.target.value)}
+                                          className={`w-full px-3.5 py-2 rounded-xl border border-slate-200 bg-white text-sm focus:ring-2 ${themeColor.ringClass} focus:outline-none transition`}
+                                        >
+                                          <option value="">-- กรุณาเลือก --</option>
+                                          {subOptions.map((opt, oI) => (
+                                            <option key={oI} value={opt}>
+                                              {opt}
+                                            </option>
+                                          ))}
+                                          <option value="-">ไม่มี (-)</option>
+                                        </select>
+                                      )}
+
+                                      {subType === 'RADIO' && (
+                                        <div className="space-y-1.5 pt-0.5">
+                                          {subOptions.map((opt, oI) => (
+                                            <label
+                                              key={oI}
+                                              className={`flex items-center gap-2.5 px-3 py-2 rounded-xl border cursor-pointer text-xs font-medium transition ${
+                                                subVal === opt
+                                                  ? 'bg-white border-slate-800 text-slate-900 font-bold'
+                                                  : 'bg-white/70 border-slate-200 text-slate-700 hover:bg-white'
+                                              }`}
+                                            >
+                                              <input
+                                                type="radio"
+                                                name={`q_${q.id}_sub_${subIdx}`}
+                                                value={opt}
+                                                checked={subVal === opt}
+                                                onChange={() => setSubVal(opt)}
+                                                className="text-blue-600 focus:ring-blue-500"
+                                              />
+                                              <span>{opt}</span>
+                                            </label>
+                                          ))}
+                                        </div>
+                                      )}
+
+                                      {subType === 'CHECKBOX' && (
+                                        <div className="space-y-1.5 pt-0.5">
+                                          {subOptions.map((opt, oI) => {
+                                            const selectedArr = Array.isArray(subVal) ? subVal : [];
+                                            const isChecked = selectedArr.includes(opt);
+                                            return (
+                                              <label
+                                                key={oI}
+                                                className={`flex items-center gap-2.5 px-3 py-2 rounded-xl border cursor-pointer text-xs font-medium transition ${
+                                                  isChecked
+                                                    ? 'bg-white border-slate-800 text-slate-900 font-bold'
+                                                    : 'bg-white/70 border-slate-200 text-slate-700 hover:bg-white'
+                                                }`}
+                                              >
+                                                <input
+                                                  type="checkbox"
+                                                  checked={isChecked}
+                                                  onChange={() => {
+                                                    const nextArr = isChecked
+                                                      ? selectedArr.filter((x) => x !== opt)
+                                                      : [...selectedArr, opt];
+                                                    setSubVal(nextArr);
+                                                  }}
+                                                  className="rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                                                />
+                                                <span>{opt}</span>
+                                              </label>
+                                            );
+                                          })}
+                                        </div>
+                                      )}
+
+                                      {subType === 'RATING_5' && (
+                                        <div className="grid grid-cols-5 gap-1.5 pt-0.5">
+                                          {[1, 2, 3, 4, 5].map((score) => {
+                                            const selected = subVal === String(score);
+                                            return (
+                                              <button
+                                                key={score}
+                                                type="button"
+                                                onClick={() => setSubVal(String(score))}
+                                                className={`py-2 rounded-xl border text-xs font-bold transition cursor-pointer ${
+                                                  selected
+                                                    ? `${themeColor.activeBtnClass} border-transparent`
+                                                    : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-100'
+                                                }`}
+                                              >
+                                                {score}
+                                              </button>
+                                            );
+                                          })}
+                                        </div>
+                                      )}
                                     </div>
                                   );
                                 })}

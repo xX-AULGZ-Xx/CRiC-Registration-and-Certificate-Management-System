@@ -29,12 +29,36 @@ import {
 import { fetchApi } from '@/lib/api';
 import { showToast, showErrorAlert, showWarningAlert, showConfirmDialog } from '@/lib/sweetalert';
 
+type SubItemType = 'TEXT' | 'TEXTAREA' | 'RADIO' | 'CHECKBOX' | 'SELECT' | 'RATING_5';
+
+interface SubItemConfig {
+  label: string;
+  type: SubItemType;
+  options?: string[];
+}
+
+function normalizeSubItems(rawItems: any): SubItemConfig[] {
+  if (!Array.isArray(rawItems)) return [];
+  return rawItems.map((item: any, idx: number) => {
+    if (typeof item === 'string') {
+      return { label: item, type: 'TEXT' as SubItemType, options: [] };
+    }
+    const validTypes: SubItemType[] = ['TEXT', 'TEXTAREA', 'RADIO', 'CHECKBOX', 'SELECT', 'RATING_5'];
+    const type: SubItemType = validTypes.includes(item?.type) ? item.type : 'TEXT';
+    return {
+      label: typeof item?.label === 'string' ? item.label : `ข้อย่อยที่ ${idx + 1}`,
+      type,
+      options: Array.isArray(item?.options) ? item.options.map((o: any) => String(o)) : [],
+    };
+  });
+}
+
 interface Question {
   id?: string;
   question_text: string;
   question_type: 'RATING_5' | 'TEXT' | 'RADIO' | 'CHECKBOX' | 'SUB_ITEMS';
   options?: string[];
-  sub_items?: string[];
+  sub_items?: SubItemConfig[];
   order_index: number;
   is_required: boolean;
 }
@@ -91,7 +115,7 @@ export default function EvaluationFormEditor({
             question_text: q.question_text,
             question_type: isSubItems ? 'SUB_ITEMS' : (q.question_type || 'RATING_5'),
             options: Array.isArray(q.options) ? q.options : [],
-            sub_items: isSubItems && Array.isArray(q.options.items) ? q.options.items : [],
+            sub_items: isSubItems ? normalizeSubItems(q.options.items) : [],
             order_index: q.order_index,
             is_required: q.is_required !== false,
           };
@@ -238,7 +262,7 @@ export default function EvaluationFormEditor({
                   question_text: q.question_text,
                   question_type: isSubItems ? 'SUB_ITEMS' : (q.question_type || 'RATING_5'),
                   options: Array.isArray(q.options) ? q.options : [],
-                  sub_items: isSubItems && Array.isArray(q.options.items) ? q.options.items : [],
+                  sub_items: isSubItems ? normalizeSubItems(q.options.items) : [],
                   order_index: q.order_index,
                   is_required: q.is_required !== false,
                 };
@@ -384,14 +408,25 @@ export default function EvaluationFormEditor({
         order_index: sIdx + 1,
         questions: (sec.questions || []).map((q, qIdx) => {
           if (q.question_type === 'SUB_ITEMS') {
-            const cleanItems = (q.sub_items || []).map((item) => item.trim()).filter(Boolean);
+            const cleanItems = (q.sub_items || [])
+              .map((item) => ({
+                label: item.label.trim(),
+                type: item.type || 'TEXT',
+                options: ['RADIO', 'CHECKBOX', 'SELECT'].includes(item.type)
+                  ? (item.options || []).map((o) => o.trim()).filter(Boolean)
+                  : [],
+              }))
+              .filter((item) => item.label.length > 0);
             return {
               id: q.id,
               question_text: q.question_text,
               question_type: 'TEXT',
               options: {
                 mode: 'SUB_ITEMS',
-                items: cleanItems.length > 0 ? cleanItems : ['ข้อย่อยที่ 1'],
+                items:
+                  cleanItems.length > 0
+                    ? cleanItems
+                    : [{ label: 'ข้อย่อยที่ 1', type: 'TEXT', options: [] }],
               },
               order_index: qIdx + 1,
               is_required: q.is_required,
@@ -647,7 +682,10 @@ export default function EvaluationFormEditor({
                                                   question_type: val,
                                                   sub_items:
                                                     val === 'SUB_ITEMS' && (!item.sub_items || item.sub_items.length === 0)
-                                                      ? ['ข้อย่อยที่ 1', 'ข้อย่อยที่ 2']
+                                                      ? [
+                                                          { label: 'ข้อย่อยที่ 1', type: 'TEXT', options: [] },
+                                                          { label: 'ข้อย่อยที่ 2', type: 'TEXT', options: [] },
+                                                        ]
                                                       : item.sub_items,
                                                 }
                                               : item
@@ -680,7 +718,7 @@ export default function EvaluationFormEditor({
                             <div className="pt-2 space-y-2 border-t border-slate-100">
                               <div className="flex items-center justify-between">
                                 <label className="text-[11px] font-bold text-slate-600">
-                                  รายการข้อย่อย (ผู้ตอบจะกรอกคำตอบแต่ละข้อย่อย หากไม่มีให้ใส่ -)
+                                  รายการข้อย่อย (เลือกประเภทคำตอบแยกแต่ละข้อย่อยได้)
                                 </label>
                                 <button
                                   type="button"
@@ -696,7 +734,11 @@ export default function EvaluationFormEditor({
                                                       ...item,
                                                       sub_items: [
                                                         ...(item.sub_items || []),
-                                                        `ข้อย่อยที่ ${(item.sub_items?.length || 0) + 1}`,
+                                                        {
+                                                          label: `ข้อย่อยที่ ${(item.sub_items?.length || 0) + 1}`,
+                                                          type: 'TEXT',
+                                                          options: [],
+                                                        },
                                                       ],
                                                     }
                                                   : item
@@ -712,62 +754,136 @@ export default function EvaluationFormEditor({
                                   <span>เพิ่มข้อย่อย</span>
                                 </button>
                               </div>
-                              <div className="space-y-1.5">
-                                {(q.sub_items || []).map((subLabel, subIdx) => (
-                                  <div key={subIdx} className="flex items-center gap-2">
-                                    <span className="text-[11px] font-bold text-slate-400 w-7 shrink-0">
-                                      {qIdx + 1}.{subIdx + 1}
-                                    </span>
-                                    <input
-                                      type="text"
-                                      value={subLabel}
-                                      onChange={(e) => {
-                                        const nextVal = e.target.value;
-                                        setSections((prev) =>
-                                          prev.map((sec, sI) =>
-                                            sI === sIdx
-                                              ? {
-                                                  ...sec,
-                                                  questions: sec.questions.map((item, qI) => {
-                                                    if (qI !== qIdx) return item;
-                                                    const nextItems = [...(item.sub_items || [])];
-                                                    nextItems[subIdx] = nextVal;
-                                                    return { ...item, sub_items: nextItems };
-                                                  }),
-                                                }
-                                              : sec
-                                          )
-                                        );
-                                      }}
-                                      placeholder={`ระบุชื่อข้อย่อยที่ ${subIdx + 1}`}
-                                      className="flex-1 px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs focus:ring-2 focus:ring-blue-500 focus:outline-none"
-                                    />
-                                    <button
-                                      type="button"
-                                      onClick={() => {
-                                        setSections((prev) =>
-                                          prev.map((sec, sI) =>
-                                            sI === sIdx
-                                              ? {
-                                                  ...sec,
-                                                  questions: sec.questions.map((item, qI) => {
-                                                    if (qI !== qIdx) return item;
-                                                    return {
-                                                      ...item,
-                                                      sub_items: (item.sub_items || []).filter(
-                                                        (_, i) => i !== subIdx
-                                                      ),
-                                                    };
-                                                  }),
-                                                }
-                                              : sec
-                                          )
-                                        );
-                                      }}
-                                      className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 cursor-pointer"
-                                    >
-                                      <Trash2 className="w-3.5 h-3.5" />
-                                    </button>
+                              <div className="space-y-2">
+                                {(q.sub_items || []).map((subItem, subIdx) => (
+                                  <div
+                                    key={subIdx}
+                                    className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2"
+                                  >
+                                    <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+                                      <span className="text-[11px] font-bold text-slate-400 w-7 shrink-0">
+                                        {qIdx + 1}.{subIdx + 1}
+                                      </span>
+                                      <input
+                                        type="text"
+                                        value={subItem.label}
+                                        onChange={(e) => {
+                                          const nextLabel = e.target.value;
+                                          setSections((prev) =>
+                                            prev.map((sec, sI) =>
+                                              sI === sIdx
+                                                ? {
+                                                    ...sec,
+                                                    questions: sec.questions.map((item, qI) => {
+                                                      if (qI !== qIdx) return item;
+                                                      const nextItems = [...(item.sub_items || [])];
+                                                      nextItems[subIdx] = { ...subItem, label: nextLabel };
+                                                      return { ...item, sub_items: nextItems };
+                                                    }),
+                                                  }
+                                                : sec
+                                            )
+                                          );
+                                        }}
+                                        placeholder={`ระบุชื่อข้อย่อยที่ ${subIdx + 1}`}
+                                        className="flex-1 px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs focus:ring-2 focus:ring-blue-500 focus:outline-none"
+                                      />
+                                      <select
+                                        value={subItem.type}
+                                        onChange={(e) => {
+                                          const nextType = e.target.value as SubItemType;
+                                          setSections((prev) =>
+                                            prev.map((sec, sI) =>
+                                              sI === sIdx
+                                                ? {
+                                                    ...sec,
+                                                    questions: sec.questions.map((item, qI) => {
+                                                      if (qI !== qIdx) return item;
+                                                      const nextItems = [...(item.sub_items || [])];
+                                                      nextItems[subIdx] = {
+                                                        ...subItem,
+                                                        type: nextType,
+                                                        options:
+                                                          ['RADIO', 'CHECKBOX', 'SELECT'].includes(nextType) &&
+                                                          (!subItem.options || subItem.options.length === 0)
+                                                            ? ['ตัวเลือกที่ 1', 'ตัวเลือกที่ 2']
+                                                            : subItem.options,
+                                                      };
+                                                      return { ...item, sub_items: nextItems };
+                                                    }),
+                                                  }
+                                                : sec
+                                            )
+                                          );
+                                        }}
+                                        className="px-2 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-semibold shrink-0"
+                                      >
+                                        <option value="TEXT">ข้อความสั้น (Text)</option>
+                                        <option value="TEXTAREA">ข้อความยาว (Textarea)</option>
+                                        <option value="RADIO">ตัวเลือกเดียว (Radio)</option>
+                                        <option value="CHECKBOX">หลายตัวเลือก (Checkbox)</option>
+                                        <option value="SELECT">รายการเลือก (Dropdown)</option>
+                                        <option value="RATING_5">คะแนน 5 ระดับ</option>
+                                      </select>
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setSections((prev) =>
+                                            prev.map((sec, sI) =>
+                                              sI === sIdx
+                                                ? {
+                                                    ...sec,
+                                                    questions: sec.questions.map((item, qI) => {
+                                                      if (qI !== qIdx) return item;
+                                                      return {
+                                                        ...item,
+                                                        sub_items: (item.sub_items || []).filter(
+                                                          (_, i) => i !== subIdx
+                                                        ),
+                                                      };
+                                                    }),
+                                                  }
+                                                : sec
+                                            )
+                                          );
+                                        }}
+                                        className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 cursor-pointer self-end sm:self-center"
+                                      >
+                                        <Trash2 className="w-3.5 h-3.5" />
+                                      </button>
+                                    </div>
+
+                                    {['RADIO', 'CHECKBOX', 'SELECT'].includes(subItem.type) && (
+                                      <div className="pl-0 sm:pl-9">
+                                        <input
+                                          type="text"
+                                          value={(subItem.options || []).join(', ')}
+                                          onChange={(e) => {
+                                            const parts = e.target.value
+                                              .split(',')
+                                              .map((p) => p.trim())
+                                              .filter(Boolean);
+                                            setSections((prev) =>
+                                              prev.map((sec, sI) =>
+                                                sI === sIdx
+                                                  ? {
+                                                      ...sec,
+                                                      questions: sec.questions.map((item, qI) => {
+                                                        if (qI !== qIdx) return item;
+                                                        const nextItems = [...(item.sub_items || [])];
+                                                        nextItems[subIdx] = { ...subItem, options: parts };
+                                                        return { ...item, sub_items: nextItems };
+                                                      }),
+                                                    }
+                                                  : sec
+                                              )
+                                            );
+                                          }}
+                                          placeholder="ระบุตัวเลือก คั่นด้วยเครื่องหมายจุลภาค , (เช่น ใช่, ไม่ใช่, อื่นๆ)"
+                                          className="w-full px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-[11px] focus:ring-2 focus:ring-blue-500 focus:outline-none"
+                                        />
+                                      </div>
+                                    )}
                                   </div>
                                 ))}
                               </div>
